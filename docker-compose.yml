@@ -1,0 +1,81 @@
+# Standalone GeocodingAPI: PostGIS database + load of the data in files/db + API.
+# Usage: docker compose up -d   (the API answers at http://localhost:3000/api/geocoding)
+name: geocoding
+
+services:
+  db:
+    image: kartoza/postgis:11.0-2.5
+    container_name: geocoding_postgis
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASS: postgres
+      POSTGRES_DBNAME: pauliceia
+      POSTGRES_MULTIPLE_EXTENSIONS: postgis,unaccent
+      ALLOW_IP_RANGE: 0.0.0.0/0
+      TZ: America/Sao_Paulo
+    volumes:
+      # a Docker volume (not a project folder) avoids permission problems,
+      # including on Windows
+      - geocoding_pgdata:/var/lib/postgresql
+    ports:
+      # to inspect the database with psql, QGIS etc. If 5432 is taken on your machine,
+      # change only the left side (e.g. "5433:5432"); the API uses the internal port
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=postgres psql -h localhost -U postgres -d pauliceia -tAc 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  # imports the shapefiles of files/db into the "pauliceia" database and exits.
+  # It runs on every "up"; -overwrite replaces the tables, so replacing a shapefile and
+  # running "docker compose up -d" again updates the data.
+  loader:
+    image: ghcr.io/osgeo/gdal:ubuntu-small-3.9.2
+    container_name: geocoding_loader
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./files/db:/data:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        PG="PG:host=db port=5432 user=postgres password=postgres dbname=pauliceia"
+        # on the first start PostgreSQL may still restart once: wait until it is stable
+        for i in $$(seq 1 20); do ogrinfo "$$PG" -q -sql "SELECT 1" >/dev/null 2>&1 && break; sleep 3; done
+        ogrinfo "$$PG" -q -sql "CREATE EXTENSION IF NOT EXISTS postgis" >/dev/null 2>&1
+        # places are points (the front end reads "POINT(x y)"); streets are lines, which the
+        # API expects as MULTILINESTRING; records without geometry are skipped
+        for t in streets_pilot_area places_pilot_area places_pilot_area2; do
+          case $$t in streets_*) NLT=PROMOTE_TO_MULTI;; *) NLT=POINT;; esac
+          ogr2ogr -f PostgreSQL -overwrite "$$PG" "/data/$$t/$$t.shp" \
+            -dialect sqlite -sql "SELECT * FROM $$t WHERE geometry IS NOT NULL" \
+            -nln $$t -lco GEOMETRY_NAME=geom -t_srs EPSG:4326 -nlt $$NLT \
+            || { echo "ERROR importing $$t"; exit 1; }
+          echo "$$t loaded"
+        done
+
+  api:
+    image: pauliceia/api-geocoding
+    container_name: geocoding_api
+    restart: on-failure
+    depends_on:
+      loader:
+        condition: service_completed_successfully
+    environment:
+      HOST: localhost
+      PORT: 3000
+      DATABASE_HOST: db
+      DATABASE_USER: postgres
+      DATABASE_PASS: postgres
+      DATABASE_NAME: pauliceia
+      TZ: America/Sao_Paulo
+    volumes:
+      # the code that runs is the one in this repository, not the one in the image
+      - ./:/usr/src/geocoding
+    ports:
+      - "3000:3000"
+
+volumes:
+  geocoding_pgdata:
