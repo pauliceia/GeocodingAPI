@@ -100,9 +100,9 @@ number:                           2               10
 
 stretch used by searchPoint:
 
-             <------ d1 ------> <------ d2 ------>
-             p1 ─────────────── ● ─────────────── p2
-                                intermediate point
+             <--- d1 ---> <--------- d2 -------->
+             p1 ─────────●────────────────────── p2
+                        intermediate point
 
              searched number: 6
              halfway along the combined distance (d1 + d2)
