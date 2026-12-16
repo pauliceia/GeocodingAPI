@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Geocoding local — visualizador</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  :root{
+    --ink: #1b1b17;
+    --paper: #f2ede3;
+    --paper-dim: #e6dfd0;
+    --line: #c9bfa8;
+    --accent: #8a5a34;      /* sepia / cartografia antiga */
+    --ok: #3d6b4f;          /* confidence = 1 */
+    --mid: #b98a2e;         /* confidence entre 0 e 1 */
+    --low: #a3402f;         /* confidence = 0 */
+    --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background: var(--paper); color: var(--ink); font-family: Georgia, 'Iowan Old Style', serif; }
+
+  #app { display:flex; height:100%; }
+
+  #panel {
+    width: 340px;
+    flex-shrink: 0;
+    background: var(--paper);
+    border-right: 1px solid var(--line);
+    padding: 22px 20px;
+    overflow-y: auto;
+  }
+
+  #panel h1 {
+    font-size: 15px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 2px;
+    font-family: var(--mono);
+  }
+  #panel .sub {
+    font-size: 12px;
+    color: #6b6355;
+    margin: 0 0 22px;
+    font-family: var(--mono);
+  }
+
+  label {
+    display:block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #6b6355;
+    margin: 14px 0 4px;
+    font-family: var(--mono);
+  }
+  input {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    background: #fffdf8;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--ink);
+    border-radius: 2px;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    background: #fffdf8;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--ink);
+    border-radius: 2px;
+    margin-top: 4px;
+  }
+
+  button.secundario {
+    width: 100%;
+    margin-top: 12px;
+    padding: 10px;
+    background: var(--paper-dim);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+  }
+  button.secundario:hover { background: var(--line); }
+
+  #csv-section {
+    margin-top: 26px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  button#buscar {
+    width: 100%;
+    margin-top: 18px;
+    padding: 11px;
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+  }
+  button#buscar:hover { background: var(--accent); }
+
+  #status {
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--line);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    display: none;
+  }
+  #status.ok { border-color: var(--ok); background: #eef4ee; display:block; }
+  #status.mid { border-color: var(--mid); background: #f8f1e2; display:block; }
+  #status.low { border-color: var(--low); background: #f7eae7; display:block; }
+  #status.err { border-color: var(--low); background: #f7eae7; display:block; }
+
+  #legend {
+    margin-top: 26px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #6b6355;
+  }
+  #legend .row { display:flex; align-items:center; gap:8px; margin-bottom:7px; }
+  #legend .dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; border: 1px solid rgba(0,0,0,.3); }
+
+  #endpoint-note {
+    margin-top: 26px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: #8a8272;
+    line-height: 1.6;
+  }
+  #endpoint-note code { color: var(--accent); }
+
+  #map { flex: 1; }
+
+  .leaflet-popup-content { font-family: var(--mono); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="panel">
+    <h1>Geocoding local</h1>
+    <p class="sub">visualizador standalone // sem depender do portal Pauliceia</p>
+
+    <label for="rua">Logradouro</label>
+    <input id="rua" type="text" placeholder="rua a" />
+
+    <label for="numero">Número</label>
+    <input id="numero" type="text" placeholder="250" />
+
+    <label for="ano">Ano</label>
+    <input id="ano" type="text" placeholder="1940" />
+
+    <button id="buscar">Geolocalizar</button>
+
+    <div id="status"></div>
+
+    <div id="csv-section">
+      <label for="csvFile">Buscar em lote via CSV (separado por vírgula)</label>
+      <input id="csvFile" type="file" accept=".csv,text/csv" />
+
+      <div id="csvMapping" style="display:none; margin-top:10px;">
+        <label for="colRua">Coluna: logradouro</label>
+        <select id="colRua"></select>
+
+        <label for="colNumero">Coluna: número</label>
+        <select id="colNumero"></select>
+
+        <label for="colAno">Coluna: ano</label>
+        <select id="colAno"></select>
+
+        <button id="processarCsv" class="secundario">Processar CSV</button>
+      </div>
+
+      <div id="csvProgress" style="display:none; margin-top:10px; font-family:var(--mono); font-size:12px; color:#6b6355;"></div>
+
+      <button id="baixarCsv" class="secundario" style="display:none;">Baixar CSV com resultados</button>
+    </div>
+
+    <div id="legend">
+      <div class="row"><div class="dot" style="background:var(--ok)"></div> confidence = 1 (exato)</div>
+      <div class="row"><div class="dot" style="background:var(--mid)"></div> confidence entre 0 e 1 (interpolado)</div>
+      <div class="row"><div class="dot" style="background:var(--low)"></div> confidence = 0 (extrapolado)</div>
+      <div class="row"><div class="dot" style="background:var(--accent); opacity:.5"></div> pontos cadastrados (places)</div>
+    </div>
+
+    <div id="endpoint-note">
+      Lendo de <code id="base-url-label">http://localhost:3000/api/geocoding</code>.
+      Se sua API rodar em outra porta/host, edite a constante <code>API_BASE</code>
+      no topo do &lt;script&gt; deste arquivo.
+    </div>
+  </div>
+
+  <div id="map"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  // ---- ajuste aqui se sua API estiver em outro host/porta ----
+  const API_BASE = 'http://localhost:3000/api/geocoding';
+
+  document.getElementById('base-url-label').textContent = API_BASE;
+
+  const map = L.map('map', { zoomControl: true }).setView([-23.55, -46.63], 15);
+
+  L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+    }
+  ).addTo(map);
+
+  const streetsLayer = L.layerGroup().addTo(map);
+  const placesLayer = L.layerGroup().addTo(map);
+  const resultLayer = L.layerGroup().addTo(map);
+
+  function setStatus(text, kind) {
+    const el = document.getElementById('status');
+    el.textContent = text;
+    el.className = kind || '';
+  }
+
+  // WKT bem simples: so precisa dar conta de POINT / MULTILINESTRING
+  // do jeito que a GeocodingAPI devolve (ST_AsText / ST_astext do PostGIS)
+  function parseWktPoint(wkt) {
+    const inside = wkt.substring(wkt.indexOf('(') + 1, wkt.lastIndexOf(')'));
+    const [x, y] = inside.trim().split(/\s+/).map(Number);
+    return [y, x]; // Leaflet usa [lat, lng]
+  }
+
+  function parseWktMultiLineString(wkt) {
+    // MULTILINESTRING((x y, x y, ...), (x y, ...))
+    const body = wkt.substring(wkt.indexOf('((') + 2, wkt.lastIndexOf('))'));
+    const parts = body.split('),(');
+    return parts.map(part =>
+      part.split(',').map(pair => {
+        const [x, y] = pair.trim().split(/\s+/).map(Number);
+        return [y, x];
+      })
+    );
+  }
+
+  async function carregarContexto() {
+    try {
+      const [streetsRes, placesRes] = await Promise.all([
+        fetch(`${API_BASE}/streets`).then(r => r.json()),
+        fetch(`${API_BASE}/places`).then(r => r.json())
+      ]);
+
+      streetsLayer.clearLayers();
+      streetsRes.forEach(street => {
+        try {
+          const lines = parseWktMultiLineString(street.street_geom);
+          lines.forEach(coords => {
+            L.polyline(coords, { color: '#8a5a34', weight: 3, opacity: 0.55 })
+              .bindPopup(`<b>${street.street_name}</b><br>${street.street_firstyear}–${street.street_lastyear}`)
+              .addTo(streetsLayer);
+          });
+        } catch (e) { /* geometria fora do padrao esperado, ignora */ }
+      });
+
+      placesLayer.clearLayers();
+      let falhasDeParsing = 0;
+
+      // ALTERADO: agrupa por PROXIMIDADE (coordenadas arredondadas), nao
+      // mais por igualdade exata da string da geometria. Enderecos que
+      // mudaram de rua ao longo do tempo raramente tem a MESMA geometria
+      // byte-a-byte (foram redigitalizados em momentos diferentes) -
+      // agrupar so por igualdade exata deixava a maioria de fora.
+      const CASAS_DECIMAIS_AGRUPAMENTO = 4; // ~11m de tolerancia no equador
+
+      const grupos = new Map();
+      placesRes.forEach(place => {
+        if (!place.place_geom) {
+          falhasDeParsing++;
+          return;
+        }
+
+        let latlng;
+        try {
+          latlng = parseWktPoint(place.place_geom);
+        } catch (e) {
+          console.warn('Falha ao parsear geometria (' + place.street_name + ', ' + place.place_number + '):', place.place_geom, e.message);
+          falhasDeParsing++;
+          return;
+        }
+
+        // alerta se a coordenada estiver fora da faixa valida de lat/lng
+        // (sinal classico de geometria em outro sistema de coordenadas,
+        // tipo UTM em metros em vez de graus)
+        if (Math.abs(latlng[0]) > 90 || Math.abs(latlng[1]) > 180) {
+          console.warn('Coordenada fora da faixa lat/lng valida (' + place.street_name + ', ' + place.place_number + '):', place.place_geom);
+          falhasDeParsing++;
+          return;
+        }
+
+        const chave = latlng[0].toFixed(CASAS_DECIMAIS_AGRUPAMENTO) + ',' + latlng[1].toFixed(CASAS_DECIMAIS_AGRUPAMENTO);
+        if (!grupos.has(chave)) {
+          grupos.set(chave, { latlng, entradas: [] });
+        }
+        grupos.get(chave).entradas.push({
+          street_name: place.street_name,
+          number: place.place_number,
+          firstyear: place.place_firstyear,
+          lastyear: place.place_lastyear
+        });
+      });
+
+      grupos.forEach(grupo => {
+        // ordena o historico do mais antigo para o mais recente, incluindo
+        // o nome da rua de cada entrada (pode variar entre entradas do
+        // mesmo local, em caso de renomeacao)
+        const entradasOrdenadas = grupo.entradas.slice().sort((a, b) => parseInt(a.firstyear) - parseInt(b.firstyear));
+        const historico = entradasOrdenadas
+          .map(e => `${e.street_name}, ${e.number}, ${e.firstyear}–${e.lastyear}`)
+          .join('<br>');
+
+        L.circleMarker(grupo.latlng, {
+          radius: 4, color: '#8a5a34', fillColor: '#8a5a34',
+          fillOpacity: 0.5, weight: 1
+        })
+          .bindPopup(`<b>Histórico deste local</b><br>${historico}`)
+          .addTo(placesLayer);
+      });
+
+      if (falhasDeParsing > 0) {
+        setStatus(falhasDeParsing + ' ponto(s) não puderam ser desenhados (geometria inválida ou fora da faixa lat/lng). Veja o console (F12) para detalhes.', 'err');
+      }
+
+      // enquadra o mapa nos dados, se houver algo
+      const group = L.featureGroup([...streetsLayer.getLayers(), ...placesLayer.getLayers()]);
+      if (group.getLayers().length > 0) {
+        map.fitBounds(group.getBounds(), { padding: [30, 30] });
+      }
+    } catch (e) {
+      setStatus('Não consegui carregar /streets e /places. A API está rodando em ' + API_BASE + ' ?', 'err');
+    }
+  }
+
+  function corPorConfidence(confidence) {
+    if (confidence === 1) return getComputedStyle(document.documentElement).getPropertyValue('--ok').trim();
+    if (confidence === 0) return getComputedStyle(document.documentElement).getPropertyValue('--low').trim();
+    return getComputedStyle(document.documentElement).getPropertyValue('--mid').trim();
+  }
+
+  async function geolocalizar() {
+    const rua = document.getElementById('rua').value.trim();
+    const numero = document.getElementById('numero').value.trim();
+    const ano = document.getElementById('ano').value.trim();
+
+    if (!rua || !numero || !ano) {
+      setStatus('Preencha logradouro, número e ano.', 'err');
+      return;
+    }
+
+    setStatus('Buscando...', '');
+
+    const endereco = `${encodeURIComponent(rua)},${encodeURIComponent(numero)},${encodeURIComponent(ano)}`;
+    const url = `${API_BASE}/geolocation/${endereco}/json`;
+
+    try {
+      const resp = await fetch(url);
+      const data = await resp.json();
+
+      // formato da API: [ {header}, [ {resultado} ] ]
+      const resultado = data[1] && data[1][0];
+
+      if (!resultado || resultado.status === 0 || !resultado.geom) {
+        setStatus(resultado ? (resultado.alertMsg || 'Ponto não encontrado.') : 'Resposta inesperada da API.', 'err');
+        resultLayer.clearLayers();
+        return;
+      }
+
+      const latlng = parseWktPoint(resultado.geom);
+      const cor = corPorConfidence(resultado.confidence);
+
+      resultLayer.clearLayers();
+      L.circleMarker(latlng, {
+        radius: 9, color: cor, fillColor: cor, fillOpacity: 0.85, weight: 2
+      })
+        .bindPopup(`<b>${resultado.name}</b><br>confidence: ${resultado.confidence}`)
+        .addTo(resultLayer)
+        .openPopup();
+
+      map.setView(latlng, 17);
+
+      setStatus(
+        `${resultado.name}\nconfidence: ${resultado.confidence}`,
+        resultado.confidence === 1 ? 'ok' : (resultado.confidence === 0 ? 'low' : 'mid')
+      );
+    } catch (e) {
+      setStatus('Erro ao consultar a API: ' + e.message, 'err');
+    }
+  }
+
+  document.getElementById('buscar').addEventListener('click', geolocalizar);
+  document.getElementById('ano').addEventListener('keydown', e => { if (e.key === 'Enter') geolocalizar(); });
+
+  // ====================================================================
+  // ADICIONADO: busca em lote via CSV
+  // ====================================================================
+
+  const csvLayer = L.layerGroup().addTo(map);
+  let csvHeaders = [];
+  let csvRows = [];
+
+  // Parser simples de CSV, separador fixo em vírgula (com suporte a
+  // campos entre aspas, para textos que já tenham vírgula dentro).
+  function parseCSV(texto) {
+    const linhas = texto.split(/\r\n|\r|\n/).filter(l => l.length > 0);
+
+    const parseLinha = (linha) => {
+      const valores = [];
+      let atual = '';
+      let dentroDeAspas = false;
+      for (let i = 0; i < linha.length; i++) {
+        const c = linha[i];
+        if (c === '"') {
+          if (dentroDeAspas && linha[i + 1] === '"') { atual += '"'; i++; }
+          else dentroDeAspas = !dentroDeAspas;
+        } else if (c === ',' && !dentroDeAspas) {
+          valores.push(atual);
+          atual = '';
+        } else {
+          atual += c;
+        }
+      }
+      valores.push(atual);
+      return valores;
+    };
+
+    const cabecalho = parseLinha(linhas[0]);
+    const linhasDeDado = linhas.slice(1).map(l => {
+      const valores = parseLinha(l);
+      const obj = {};
+      cabecalho.forEach((campo, i) => { obj[campo] = valores[i] !== undefined ? valores[i] : ''; });
+      return obj;
+    });
+
+    return { cabecalho, linhas: linhasDeDado };
+  }
+
+  function preencherSelect(select, opcoes) {
+    select.innerHTML = '';
+    opcoes.forEach(opcao => {
+      const optEl = document.createElement('option');
+      optEl.value = opcao;
+      optEl.textContent = opcao;
+      select.appendChild(optEl);
+    });
+  }
+
+  document.getElementById('csvFile').addEventListener('change', (evt) => {
+    const arquivo = evt.target.files[0];
+    if (!arquivo) return;
+
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      const texto = leitor.result;
+      const { cabecalho, linhas } = parseCSV(texto);
+      csvHeaders = cabecalho;
+      csvRows = linhas;
+
+      preencherSelect(document.getElementById('colRua'), cabecalho);
+      preencherSelect(document.getElementById('colNumero'), cabecalho);
+      preencherSelect(document.getElementById('colAno'), cabecalho);
+
+      document.getElementById('csvMapping').style.display = 'block';
+      document.getElementById('baixarCsv').style.display = 'none';
+      setStatus(linhas.length + ' linha(s) carregada(s) do CSV. Escolha as colunas e clique em Processar.', '');
+    };
+    leitor.readAsText(arquivo, 'utf-8');
+  });
+
+  document.getElementById('processarCsv').addEventListener('click', async () => {
+    const colRua = document.getElementById('colRua').value;
+    const colNumero = document.getElementById('colNumero').value;
+    const colAno = document.getElementById('colAno').value;
+
+    csvLayer.clearLayers();
+    const progressoEl = document.getElementById('csvProgress');
+    progressoEl.style.display = 'block';
+
+    const marcadores = [];
+
+    for (let i = 0; i < csvRows.length; i++) {
+      const linha = csvRows[i];
+      progressoEl.textContent = `Processando ${i + 1} de ${csvRows.length}...`;
+
+      const rua = (linha[colRua] || '').trim();
+      const numero = (linha[colNumero] || '').trim();
+      const ano = (linha[colAno] || '').trim();
+
+      linha.__latitude = '';
+      linha.__longitude = '';
+      linha.__status = '';
+
+      if (!rua || !numero || !ano) {
+        linha.__status = 'linha incompleta, ignorada';
+        continue;
+      }
+
+      const endereco = `${encodeURIComponent(rua)},${encodeURIComponent(numero)},${encodeURIComponent(ano)}`;
+      const url = `${API_BASE}/geolocation/${endereco}/json`;
+
+      try {
+        const resp = await fetch(url);
+        const data = await resp.json();
+        const resultado = data[1] && data[1][0];
+
+        if (!resultado || resultado.status === 0 || !resultado.geom) {
+          linha.__status = resultado ? (resultado.alertMsg || 'não encontrado') : 'resposta inesperada';
+          continue;
+        }
+
+        const latlng = parseWktPoint(resultado.geom);
+        linha.__latitude = latlng[0];
+        linha.__longitude = latlng[1];
+        linha.__status = 'ok (confidence ' + resultado.confidence + ')';
+
+        const cor = corPorConfidence(resultado.confidence);
+        const marcador = L.circleMarker(latlng, {
+          radius: 6, color: cor, fillColor: cor, fillOpacity: 0.85, weight: 2
+        }).bindPopup(`<b>${rua}, ${numero}</b><br>ano: ${ano}<br>confidence: ${resultado.confidence}`);
+        marcador.addTo(csvLayer);
+        marcadores.push(marcador);
+
+      } catch (e) {
+        linha.__status = 'erro: ' + e.message;
+      }
+    }
+
+    progressoEl.textContent = `Concluído: ${csvRows.length} linha(s) processada(s).`;
+
+    if (marcadores.length > 0) {
+      const grupo = L.featureGroup(marcadores);
+      map.fitBounds(grupo.getBounds(), { padding: [30, 30] });
+    }
+
+    document.getElementById('baixarCsv').style.display = 'block';
+  });
+
+  function paraCsvCampo(valor) {
+    valor = valor === undefined || valor === null ? '' : String(valor);
+    if (valor.includes(',') || valor.includes('"') || valor.includes('\n')) {
+      return '"' + valor.replace(/"/g, '""') + '"';
+    }
+    return valor;
+  }
+
+  // ADICIONADO: formata coordenadas como ="valor", truque classico do
+  // Excel para forcar exibicao como texto literal - sem isso, o Excel
+  // configurado em portugues (que usa virgula como separador decimal)
+  // reinterpreta o ponto decimal como separador de milhar, corrompendo
+  // o numero (ex: "-23.551234" virava "-23.537.929.948.437.000").
+  function formatarCoordenadaParaExcel(valor) {
+    if (valor === '' || valor === undefined || valor === null) return '';
+    const numero = Number(valor).toFixed(7);
+    return `="${numero}"`;
+  }
+
+  document.getElementById('baixarCsv').addEventListener('click', () => {
+    const cabecalhoFinal = [...csvHeaders, 'latitude', 'longitude', 'status_geocoding'];
+    const linhasTexto = csvRows.map(linha => {
+      const valores = csvHeaders.map(campo => paraCsvCampo(linha[campo]));
+      valores.push(paraCsvCampo(formatarCoordenadaParaExcel(linha.__latitude)));
+      valores.push(paraCsvCampo(formatarCoordenadaParaExcel(linha.__longitude)));
+      valores.push(paraCsvCampo(linha.__status));
+      return valores.join(',');
+    });
+
+    const conteudo = [cabecalhoFinal.map(paraCsvCampo).join(','), ...linhasTexto].join('\r\n');
+    const blob = new Blob([conteudo], { type: 'text/csv;charset=utf-8;' });
+    const urlBlob = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = urlBlob;
+    link.download = 'resultado_geocoding.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(urlBlob);
+  });
+
+  carregarContexto();
+</script>
+
+</body>
+</html>
