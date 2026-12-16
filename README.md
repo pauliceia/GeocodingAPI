@@ -40,7 +40,8 @@ curl "http://localhost:3000/api/geocoding/geolocation/rua%20araujo,1,1920/json";
 
 The first call must return the list of streets. The second call must return a `POINT` with `confidence` 1. Another option is the page `geocoding_visualizer.html`, which works without the Pauliceia front end.
 
-The code of the repository is mounted in the container, and the API restarts by itself when a file changes. Day to day:
+The code of the repository is mounted in the container, and the API restarts by itself when a file changes. 
+Daily Usage:
 
 ```sh
 docker compose up -d      # start
@@ -89,7 +90,7 @@ To understand how the source code is organized, check out:
 
 ## Pauliceia 2.0
 
-Pauliceia 2.0 is an open source, collaborative web platform to map the history of São Paulo between 1870 and 1940. It is developed by the [Hímaco group](https://himaco.unifesp.br) (History, Maps and Computers, UNIFESP). This API was originally created by researchers of INPE.
+Pauliceia 2.0 is an open source, collaborative web platform to map the history of São Paulo between 1870 and 1940. It is developed by the [Hímaco group](https://himaco.unifesp.br) (História, Mapas e Computadores, UNIFESP), and this service was originally created by researchers of INPE (Instituto Nacional de Pesquisas Espaciais).
 
 ## License
 
