@@ -20,7 +20,7 @@ The database (PostgreSQL 11 with PostGIS 2.5, the same versions as the server), 
 
 ### With the full platform (recommended)
 
-Follow the README of pdc, which sets up the whole platform (database, GeoServer, vgiws, geoserver-rest and front end), loads the shapefiles of files/db into its pauliceia database and runs this repository in the container pauliceia_geocoding. The API answers at http://localhost:3002.
+Follow the README of [pdc](https://github.com/pauliceia/pdc), which sets up the whole platform (database, GeoServer, vgiws, geoserver-rest and front end), loads the shapefiles of files/db into its pauliceia database and runs this repository in the container pauliceia_geocoding. The API answers at http://localhost:3002.
 
 ### Alone, without the rest of the platform
 
