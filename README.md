@@ -14,7 +14,7 @@ Thank you for your interest in contributing to Pauliceia 2.0. Before opening an 
 
 - Docker with Docker Compose v2 (docker compose version)
 
-The database (PostgreSQL 11 with PostGIS 2.5, the same versions as the server), GDAL and Node 8 run in containers, so there is no need to install them. On Windows, use WSL 2 (Ubuntu), with the repository inside the Ubuntu file system.
+The database (PostgreSQL 9.6 with PostGIS 2.4), GDAL and Node 8.9.4 run in containers, so there is no need to install them. On Windows, use WSL 2 (Ubuntu), with the repository inside the Ubuntu file system.
 
 ## How to run
 
@@ -38,7 +38,7 @@ curl "http://localhost:3000/api/geocoding/streets"; echo
 curl "http://localhost:3000/api/geocoding/geolocation/rua%20araujo,1,1920/json"; echo
 ```
 
-The first call must return the list of streets. The second call must return a `POINT` with `confidence` 1. Another option is the page `geocoding_visualizer.html`, which works without the Pauliceia front end.
+The first call must return the list of streets. The second call must return a `POINT` with `confidence` 1. Another option is the page `geocoding_visualizer.html, which works independently of the Pauliceia front end and displays the geocoding results on a map, allowing them to be geographically located.
 
 The code of the repository is mounted in the container, and the API restarts by itself when a file changes. 
 Daily Usage:
@@ -72,8 +72,7 @@ To understand how the source code is organized, check out:
 **`error: relation "streets_pilot_area" does not exist`.** . The data was not loaded. Check the log of the load and list the tables of the database:
   ```sh
   docker compose logs loader
-  docker exec -e PGPASSWORD=postgres geocoding_postgis \
-    psql -h localhost -U postgres -d pauliceia -c "\dt"
+  docker exec -e PGPASSWORD=postgres geocoding_postgis psql -h localhost -U postgres -d pauliceia -c "\dt"
   ```
   `streets_pilot_area`, `places_pilot_area2` and `places_pilot_area` must appear, besides `spatial_ref_sys`, created by PostGIS. If they are missing, load them again with `docker compose up -d loader`.
 

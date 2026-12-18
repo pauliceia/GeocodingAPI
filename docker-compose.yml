@@ -4,13 +4,15 @@ name: geocoding
 
 services:
   db:
-    image: kartoza/postgis:11.0-2.5
+    # same versions as the dev and prod servers: PostgreSQL 9.6 + PostGIS 2.4
+    image: kartoza/postgis:9.6-2.4
     container_name: geocoding_postgis
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASS: postgres
       POSTGRES_DBNAME: pauliceia
-      POSTGRES_MULTIPLE_EXTENSIONS: postgis,unaccent
+      # the image creates the database with PostGIS; topology is not needed
+      TOPOLOGY: "false"
       ALLOW_IP_RANGE: 0.0.0.0/0
       TZ: America/Sao_Paulo
     volumes:
@@ -42,17 +44,21 @@ services:
     command:
       - |
         PG="PG:host=db port=5432 user=postgres password=postgres dbname=pauliceia"
-        # on the first start PostgreSQL may still restart once: wait until it is stable
+        # after creating the database, the image restarts PostgreSQL once: wait until it is stable
+        sleep 5
         for i in $$(seq 1 20); do ogrinfo "$$PG" -q -sql "SELECT 1" >/dev/null 2>&1 && break; sleep 3; done
         ogrinfo "$$PG" -q -sql "CREATE EXTENSION IF NOT EXISTS postgis" >/dev/null 2>&1
         # places are points (the front end reads "POINT(x y)"); streets are lines, which the
         # API expects as MULTILINESTRING; records without geometry are skipped
         for t in streets_pilot_area places_pilot_area places_pilot_area2; do
           case $$t in streets_*) NLT=PROMOTE_TO_MULTI;; *) NLT=POINT;; esac
-          ogr2ogr -f PostgreSQL -overwrite "$$PG" "/data/$$t/$$t.shp" \
-            -dialect sqlite -sql "SELECT * FROM $$t WHERE geometry IS NOT NULL" \
-            -nln $$t -lco GEOMETRY_NAME=geom -t_srs EPSG:4326 -nlt $$NLT \
-            || { echo "ERROR importing $$t"; exit 1; }
+          for try in 1 2 3; do
+            ogr2ogr -f PostgreSQL -overwrite "$$PG" "/data/$$t/$$t.shp" \
+              -dialect sqlite -sql "SELECT * FROM $$t WHERE geometry IS NOT NULL" \
+              -nln $$t -lco GEOMETRY_NAME=geom -t_srs EPSG:4326 -nlt $$NLT && break
+            [ $$try = 3 ] && { echo "ERROR importing $$t"; exit 1; }
+            sleep 5
+          done
           echo "$$t loaded"
         done
 
