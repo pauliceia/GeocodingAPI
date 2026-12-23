@@ -25,7 +25,7 @@
     "limdu": "^0.9.4",
     "mocha": "^3.5.3",
     "morgan": "^1.9.0",
-    "pg": "^6.4.2",
+    "pg": "^8.23.1",
     "postgeo": "^0.1.2",
     "request": "^2.85.0",
     "request-promise": "^4.2.2",
@@ -36,7 +36,7 @@
     "supervisor": "^0.12.0"
   },
   "devDependencies": {
-    "apidoc": "^0.17.6",
+    "apidoc": "^1.2.0",
     "mocha": "^3.5.3"
   }
 }
